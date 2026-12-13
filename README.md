@@ -38,4 +38,10 @@ Le workflow `.github/workflows/pages.yml` publie le site à chaque envoi sur `ma
 
 ## Sources et licences
 
-Voir la page « Sources et méthode » du site (`methode.html`). Les contours administratifs sont sous licence ODbL.
+Le code est sous [licence MIT](LICENSE). Les données de `public/data` n'en font pas partie et gardent les conditions de leurs sources :
+
+- `public/data/geo` : dérivé des [contours administratifs](https://www.data.gouv.fr/datasets/contours-administratifs) (IGN, contributeurs OpenStreetMap), sous licence [ODbL](https://opendatacommons.org/licenses/odbl/) ;
+- IRCOM, ISF et IFI : DGFiP, Licence Ouverte ;
+- Filosofi, salaires et patrimoine : Insee, réutilisation selon les conditions de l'Insee, avec mention de la source.
+
+Le détail des sources est dans la page « Sources et méthode » du site (`methode.html`).
