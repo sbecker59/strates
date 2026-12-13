@@ -1,0 +1,10 @@
+[project]
+name = "strates-pipeline"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "duckdb>=2.0.1",
+    "openpyxl>=3.1.5",
+    "tippecanoe>=2.72.0",
+    "xlrd>=2.0.2",
+]

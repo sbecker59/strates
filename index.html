@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Strates, carte des revenus en France</title>
+    <meta name="description" content="Combien de foyers fiscaux dans chaque tranche de revenu, par région, département et commune, de 2015 à 2024." />
+    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <a class="evitement" href="#fiche">Aller à la fiche du territoire</a>
+    <header>
+      <h1>Strates</h1>
+      <p>La France des revenus, couche par couche</p>
+      <nav aria-label="Pages">
+        <a href="#patrimoine">Patrimoine</a>
+        <a href="./methode.html">Sources et méthode</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="commandes">
+        <fieldset class="segments" id="couches">
+          <legend class="invisible">Couche de données</legend>
+        </fieldset>
+        <fieldset class="segments" id="niveaux">
+          <legend class="invisible">Découpage</legend>
+        </fieldset>
+        <div class="recherche">
+          <label class="invisible" for="recherche">Chercher un territoire</label>
+          <input id="recherche" type="text" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="resultats" placeholder="Chercher un territoire" />
+          <ul id="resultats" role="listbox" aria-label="Territoires" hidden></ul>
+        </div>
+      </div>
+
+      <section class="carotte" aria-labelledby="titre-carotte">
+        <h2 id="titre-carotte"></h2>
+        <p id="aide-carotte"></p>
+        <div id="strates"></div>
+      </section>
+
+      <section class="carte" aria-labelledby="titre-carte">
+        <div class="entete-carte">
+          <h2 id="titre-carte" aria-live="polite"></h2>
+          <p id="sous-titre-carte"></p>
+          <div id="legende" role="group" aria-label="Légende"></div>
+        </div>
+        <div class="cadre">
+          <div id="carte"></div>
+          <div id="bulle" hidden></div>
+          <div class="vues">
+            <button type="button" id="vue-france">France</button>
+            <button type="button" id="vue-paris">Paris</button>
+          </div>
+          <p id="etat-carte" role="status"></p>
+        </div>
+        <div class="temps">
+          <div class="curseur">
+            <label for="annee" id="libelle-annee"></label>
+            <input type="range" id="annee" min="0" step="1" list="reperes" />
+            <div id="reperes-annees" aria-hidden="true"></div>
+          </div>
+          <div class="evolution">
+            <label><input type="checkbox" id="evolution" /> Évolution depuis</label>
+            <select id="depuis" aria-label="Année de départ"></select>
+          </div>
+          <p id="note-temps"></p>
+        </div>
+      </section>
+
+      <section class="fiche" id="fiche" tabindex="-1" aria-label="Fiche du territoire"></section>
+    </main>
+
+    <section class="precautions" aria-labelledby="titre-precautions">
+      <h2 id="titre-precautions">Trois précautions de lecture</h2>
+      <ul>
+        <li><strong>Des foyers, pas des personnes.</strong> Un couple marié ou pacsé qui déclare ensemble compte pour un seul foyer fiscal.</li>
+        <li><strong>Le revenu fiscal de référence n’est pas le salaire.</strong> Il ajoute les pensions, les revenus du patrimoine et d’autres revenus, après abattements.</li>
+        <li><strong>Les tranches sont en euros courants.</strong> L’inflation fait monter des foyers d’une tranche à l’autre, sans gain réel de pouvoir d’achat.</li>
+      </ul>
+    </section>
+
+    <section class="tableau">
+      <details id="tableau">
+        <summary>Voir les valeurs de la carte en tableau</summary>
+        <div class="defile" id="contenu-tableau"></div>
+      </details>
+    </section>
+
+    <section class="patrimoine" id="patrimoine" aria-labelledby="titre-patrimoine">
+      <div>
+        <h2 id="titre-patrimoine">Le patrimoine ne se cartographie pas</h2>
+        <p>L’Insee mesure le patrimoine des ménages tous les trois ans, par enquête, pour la France entière seulement. Aucun détail régional n’est publié.</p>
+        <p id="texte-patrimoine"></p>
+        <fieldset class="segments" id="patrimoine-type">
+          <legend class="invisible">Type de patrimoine</legend>
+        </fieldset>
+      </div>
+      <figure>
+        <div id="graphe-patrimoine"></div>
+        <figcaption>Patrimoine par ménage selon la position dans la distribution, en euros constants de 2024. France hors Mayotte. Source : Insee, enquêtes Patrimoine et Histoire de vie et Patrimoine.</figcaption>
+      </figure>
+    </section>
+
+    <footer>
+      <p>Données : DGFiP (IRCOM, ISF, IFI) et Insee (Filosofi, Base Tous salariés, enquête Patrimoine). Contours : IGN et OpenStreetMap, licence ODbL. <a href="./methode.html">Sources et méthode</a></p>
+    </footer>
+  </body>
+</html>

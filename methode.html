@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sources et méthode · Strates</title>
+    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+    <script type="module" src="/src/methode.ts"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Strates</h1>
+      <p>Sources et méthode</p>
+      <nav aria-label="Pages"><a href="./index.html">Retour à la carte</a></nav>
+    </header>
+    <article>
+      <h2>Ce que compte la carte</h2>
+      <p>La carte principale montre la part des <strong>foyers fiscaux</strong> dans chaque tranche de <strong>revenu fiscal de référence</strong>. Un foyer fiscal correspond à une déclaration de revenus : un couple marié ou pacsé qui déclare ensemble compte pour un, deux concubins comptent pour deux.</p>
+      <p>Le revenu fiscal de référence n’est pas un salaire. Il additionne salaires, pensions, revenus du patrimoine et autres revenus, après abattements.</p>
+      <p>Les tranches sont en <strong>euros courants</strong>. Entre 2015 et 2024, la part des foyers au-dessus de 50 000 € augmente en partie parce que les prix et les salaires montent. L’évolution affichée n’est pas corrigée de l’inflation : les données sont publiées par tranche, ce qui ne permet pas de les recalculer.</p>
+
+      <h2>Sources</h2>
+      <div class="defile">
+        <table>
+          <thead><tr><th scope="col">Couche</th><th scope="col">Source</th><th scope="col">Années</th><th scope="col">Découpage</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Tranches de revenu</th><td><a href="https://www.data.gouv.fr/datasets/536998cba3a729239d20505e">IRCOM, DGFiP</a></td><td>Revenus 2015 à 2024</td><td>Régions, départements, communes</td></tr>
+            <tr><th scope="row">Niveau de vie</th><td><a href="https://www.insee.fr/fr/metadonnees/source/serie/s1172">Filosofi, Insee</a></td><td>2012 à 2021, puis 2023</td><td>Régions, départements ; communes en 2021 et 2023</td></tr>
+            <tr><th scope="row">Salaires</th><td><a href="https://www.insee.fr/fr/statistiques/2021266">Base Tous salariés, Insee</a></td><td>2023 et 2024</td><td>Régions, départements, communes</td></tr>
+            <tr><th scope="row">ISF et IFI</th><td><a href="https://www.data.gouv.fr/datasets/5369965ea3a729239d204992">DGFiP</a></td><td>ISF 2015 à 2017, IFI 2018 à 2025</td><td>Villes de plus de 20 000 habitants et de plus de 50 redevables</td></tr>
+            <tr><th scope="row">Patrimoine</th><td><a href="https://www.insee.fr/fr/statistiques/8736846">Enquête Histoire de vie et Patrimoine, Insee</a></td><td>2015, 2018, 2021, 2024</td><td>France hors Mayotte</td></tr>
+            <tr><th scope="row">Contours</th><td><a href="https://www.data.gouv.fr/datasets/contours-administratifs">Contours administratifs</a>, licence ODbL</td><td>2025</td><td>Régions, départements, communes</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>Valeurs manquantes</h2>
+      <p>Trois cas sont distingués, et aucun n’est affiché comme un zéro.</p>
+      <ul>
+        <li><strong>n.c.</strong>, en hachures : la valeur existe mais le secret statistique empêche sa publication.</li>
+        <li><strong>Détail non publié</strong>, en gris : la DGFiP ne publie que le nombre total de foyers. C’est le cas d’environ 29 000 communes sur 35 000.</li>
+        <li><strong>Non publié</strong>, en gris : la source ne couvre pas le territoire. Filosofi, par exemple, ne couvre ni la Guadeloupe, ni la Guyane, ni Mayotte.</li>
+      </ul>
+
+      <h2>Fusions de communes</h2>
+      <p>La carte utilise les communes au 1<sup>er</sup> janvier 2025. Pour les années antérieures à une fusion, les anciennes communes sont additionnées. Si l’une d’elles n’a pas de détail par tranche, la commune fusionnée n’en a pas non plus. Les quelques communes rétablies après une séparation n’ont pas de valeur propre avant leur rétablissement.</p>
+
+      <h2>Écarts avec les totaux nationaux</h2>
+      <p>Le total national publié par la DGFiP compte aussi les foyers qui vivent à l’étranger, environ 298 000 en 2024. Ils ne sont pas sur la carte, et la « France » du site est la somme des 101 départements.</p>
+      <p>La DGFiP rattache Monaco aux Alpes-Maritimes, Saint-Barthélemy et Saint-Martin à la Guadeloupe. Ces territoires entrent dans les chiffres de ces deux départements sans apparaître sur la carte communale.</p>
+
+      <h2>Ruptures de série</h2>
+      <ul>
+        <li><strong>Filosofi 2023</strong> ne se compare pas aux années précédentes. Le mode évolution refuse de franchir cette rupture. Il n’existe pas de millésime 2022.</li>
+        <li><strong>Salaires</strong> : la méthode a changé en 2023, la série commence donc à cette date.</li>
+        <li><strong>ISF et IFI</strong> : l’ISF portait sur tout le patrimoine, l’IFI sur le seul immobilier. Les deux ne se comparent pas.</li>
+        <li><strong>Lyon et Marseille</strong> : l’ISF et l’IFI y sont publiés pour la ville entière, à Paris par arrondissement.</li>
+      </ul>
+
+      <h2>Lecture des couleurs</h2>
+      <p>Les classes sont calées sur la distribution des territoires, toutes années confondues, avec des classes extrêmes plus étroites. Elles restent fixes quand l’année change : une couleur garde donc le même sens tout au long du curseur. Elles diffèrent d’une tranche à l’autre et d’un découpage à l’autre.</p>
+      <p>Les départements d’outre-mer sont rapprochés de la métropole et agrandis ou réduits. Leur échelle n’est pas celle de la métropole.</p>
+
+      <h2>Confidentialité</h2>
+      <p>Le site n’utilise ni cookie, ni mesure d’audience, ni service tiers. Toutes les données sont des fichiers statiques servis avec la page.</p>
+    </article>
+  </body>
+</html>

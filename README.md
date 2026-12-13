@@ -1,0 +1,41 @@
+# Strates
+
+Carte interactive des revenus en France : combien de foyers fiscaux dans chaque tranche de revenu, par région, département et commune, de 2015 à 2024. Couches complémentaires : niveau de vie, salaires, ISF et IFI, patrimoine national.
+
+Site entièrement statique : Vite, TypeScript, MapLibre GL JS, Observable Plot et PMTiles.
+
+## Lancer le site
+
+Les données préparées sont dans `public/data`. Node 26 et pnpm suffisent.
+
+    pnpm install
+    pnpm dev
+
+`pnpm test` lance les tests, `pnpm build` produit le site dans `dist/`.
+
+## Refaire les données
+
+Il faut [uv](https://docs.astral.sh/uv/). La commande télécharge environ 400 Mo de sources dans `data/raw`, construit `public/data`, puis lance les contrôles.
+
+    pnpm donnees
+
+| Script | Rôle |
+| --- | --- |
+| `pipeline/sources.py` | Adresses de tous les fichiers sources |
+| `pipeline/telecharger.py` | Téléchargement et extraction |
+| `pipeline/ircom.py` | Lecture des classeurs IRCOM |
+| `pipeline/communes.py` | Fusions de communes |
+| `pipeline/couches.py` | Filosofi, salaires, ISF/IFI, patrimoine |
+| `pipeline/geo.py` | Fonds de carte, outre-mer, tuiles communales |
+| `pipeline/construire.py` | Assemblage de `public/data` |
+| `pipeline/controler.py` | Contrôles ; écrit `docs/audit-ircom.md` et `docs/controles.md` |
+
+Pour ajouter une année : compléter `pipeline/sources.py` (adresse et `ANNEES`) et `ANNEES` dans `src/etat.ts`.
+
+## Publier
+
+Le workflow `.github/workflows/pages.yml` publie le site à chaque envoi sur `main`. Dans les réglages du dépôt, choisir « GitHub Actions » comme source de GitHub Pages.
+
+## Sources et licences
+
+Voir la page « Sources et méthode » du site (`methode.html`). Les contours administratifs sont sous licence ODbL.
