@@ -2,7 +2,7 @@
 
 Fichier généré par `pipeline/controler.py`.
 
-**Années retenues : revenus 2015 à 2024.** Les revenus 2015 existent et suivent la même structure ; ils s'ajoutent à la période 2016-2024 prévue par le plan. Les huit tranches sont identiques sur toute la période, pour la France, les régions, les départements et les communes. Le fichier national découpe en plus la dernière tranche, au-delà de 100 000 €.
+**Années retenues : revenus 2015 à 2024.** Les revenus 2015 existent et suivent la même structure. Les huit tranches sont identiques sur toute la période, pour la France, les régions, les départements et les communes. Le fichier national découpe en plus la dernière tranche, au-delà de 100 000 €.
 
 | Revenus | Départements | Fichiers régionaux | Tranches | Communes | dont détaillées par tranche | Tranches n.c. | Écarts de structure |
 | --- | --- | --- | --- | --- | --- | --- | --- |

@@ -47,6 +47,7 @@ FICHIERS: dict[str, str] = {
     "insee/filo2021/src.zip": f"{_INSEE}/7756729/base-cc-filosofi-2021-geo2025_csv.zip",
     "insee/filo2023/src.zip": f"{_MELODI}/DS_FILOSOFI_CC/DS_FILOSOFI_CC_2023_CSV_FR",
     "insee/salaires/src.zip": f"{_MELODI}/DS_BTS_SAL_EQTP_SEX_AGE/DS_BTS_SAL_EQTP_SEX_AGE_2024_CSV_FR",
+    "insee/prix/src.zip": f"{_MELODI}/DS_IPC_PRINC/DS_IPC_PRINC_CSV_FR",
     "insee/patrimoine/series_FHM.xlsx": f"{_INSEE}/8736844/hvp_series_longues_FHM.xlsx",
     "ifi/isf2015.xls": f"{_IMPOTS}/isf2015_fd_8010.xls",
     "ifi/isf2016.xlsx": f"{_IMPOTS}/isfcom2016.xlsx",

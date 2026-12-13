@@ -15,7 +15,7 @@ export interface Meta {
   regions: ParCode<string>
   region_de: ParCode<string>
   cartouches: ParCode<{ centre: [number, number]; nom: string }>
-  paliers: Record<'foyers' | 'vie' | 'salaires', Record<Niveau, number[][]>>
+  paliers: Record<'foyers' | 'prix' | 'vie' | 'salaires', Record<Niveau, number[][]>>
 }
 export interface Commune {
   code: string
@@ -31,6 +31,12 @@ export interface Ville {
   centre: [number, number]
   /** année → [redevables, patrimoine moyen, impôt moyen] */
   valeurs: Record<string, [number, number, number]>
+}
+/** Indices annuels des prix à la consommation. Clés d'`ensemble` : F (France), 971 à 974. */
+export interface Prix {
+  annees: number[]
+  ensemble: Record<string, (number | null)[]>
+  postes: Record<string, number[]>
 }
 export interface Patrimoine {
   annees: number[]
@@ -51,6 +57,21 @@ export const TRANCHES = [
 ].map((s) => s.replace(/ (?=\d{3}|€)/g, '\u00a0'))
 
 export const VIE = ['Niveau de vie médian', '1er décile (les 10 % les plus modestes)', '9e décile (les 10 % les plus aisés)', 'Taux de pauvreté']
+
+export const REVENU = ['Revenu moyen par foyer, en euros de 2024', 'Revenu moyen par foyer, en euros courants'].map((s) => s.replace(/ (?=2024)/, '\u00a0'))
+/** Année dont les euros servent de référence. */
+export const ANNEE_REFERENCE = 2024
+
+/** Hausse des prix entre deux années, en %. */
+export function haussePrix(prix: Prix, cle: string, de: number, a: number): number {
+  const serie = prix.ensemble[cle]!
+  return 100 * (serie[prix.annees.indexOf(a)]! / serie[prix.annees.indexOf(de)]! - 1)
+}
+
+/** Convertit un montant d'une année en euros de l'année de référence. */
+export function enEurosConstants(montant: number, prix: Prix, cle: string, annee: number): number {
+  return montant * (1 + haussePrix(prix, cle, annee, ANNEE_REFERENCE) / 100)
+}
 
 const cache = new Map<string, Promise<unknown>>()
 function json<T>(nom: string): Promise<T> {
@@ -84,24 +105,30 @@ export function part(foyers: Foyers | undefined, tranche: number): Valeur {
 export class Donnees {
   meta!: Meta
   france!: Detail[]
+  prix!: Prix
+  revenusFrance: number[] = []
   isf: ParCode<Ville> = {}
   communes = new Map<string, Commune>()
   private hauts!: Record<'departements' | 'regions', ParCode<Detail[]>>
   private annees!: number[]
   private parAnnee = new Map<number, ParCode<Foyers>>()
+  private revenus?: { departements: ParCode<number[]>; regions: ParCode<number[]>; france: number[] }
+  private revenusCom?: ParCode<(number | null)[]>
   private vie?: Haut<(number | null)[]>
   private salaires?: Haut<number>
   private vieCom?: ParCode<(number | null)[]>
   private salairesCom?: ParCode<(number | null)[]>
 
   async initialiser(): Promise<void> {
-    const [meta, f] = await Promise.all([
+    const [meta, f, prix] = await Promise.all([
       json<Meta>('meta.json'),
       json<{ annees: number[]; departements: ParCode<number[][]>; regions: ParCode<number[][]>; france: number[][] }>('foyers.json'),
+      json<Prix>('prix.json'),
     ])
     const totaliser = (o: ParCode<number[][]>) =>
       Object.fromEntries(Object.entries(o).map(([c, v]) => [c, v.map(avecTotal)]))
     this.meta = meta
+    this.prix = prix
     this.annees = f.annees
     this.france = f.france.map(avecTotal)
     this.hauts = { departements: totaliser(f.departements), regions: totaliser(f.regions) }
@@ -127,6 +154,10 @@ export class Donnees {
         }
       }
     }
+    if (e.couche === 'prix') {
+      t.push(this.chargerRevenus())
+      if (com) t.push(json<{ valeurs: ParCode<(number | null)[]> }>('communes/revenus.json').then((d) => (this.revenusCom = d.valeurs)))
+    }
     if (e.couche === 'vie') {
       t.push(json<Haut<(number | null)[]>>('niveau-de-vie.json').then((d) => (this.vie = d)))
       if (com) t.push(json<{ valeurs: ParCode<(number | null)[]> }>('communes/niveau-de-vie.json').then((d) => (this.vieCom = d.valeurs)))
@@ -137,6 +168,24 @@ export class Donnees {
     }
     if (e.couche === 'isf') t.push(json<{ villes: ParCode<Ville> }>('isf-ifi.json').then((d) => (this.isf = d.villes)))
     await Promise.all(t)
+  }
+
+  async chargerRevenus(): Promise<void> {
+    this.revenus = await json('revenus.json')
+    this.revenusFrance = this.revenus!.france
+  }
+
+  /** Indice de prix à appliquer : celui du département d'outre-mer s'il existe, sinon celui de la France. */
+  cleIndice(code: string, niveau: Niveau): string {
+    const dep = niveau === 'departements' ? code
+      : niveau === 'communes' ? this.communes.get(code)?.dep
+      : Object.keys(this.prix.ensemble).find((d) => this.meta.region_de[d] === code)
+    return dep && dep in this.prix.ensemble ? dep : 'F'
+  }
+
+  /** Revenu fiscal de référence moyen par foyer, en euros courants. */
+  revenu(code: string, niveau: Niveau, annee: number): Valeur {
+    return (niveau === 'communes' ? this.revenusCom : this.revenus?.[niveau])?.[code]?.[this.annees.indexOf(annee)]
   }
 
   patrimoine(): Promise<Patrimoine> {
@@ -178,6 +227,10 @@ export class Donnees {
   valeur(e: Etat, code: string, annee: number): Valeur {
     if (e.couche === 'foyers') return part(this.foyers(code, e.niveau, annee), e.mesure)
     if (e.couche === 'isf') return undefined
+    if (e.couche === 'prix') {
+      const v = this.revenu(code, e.niveau, annee)
+      return v == null || e.mesure === 1 ? v : enEurosConstants(v, this.prix, this.cleIndice(code, e.niveau), annee)
+    }
     if (e.niveau === 'communes') {
       if (e.couche === 'vie') return this.vieCom?.[code]?.[(annee === 2021 ? 0 : 2) + (e.mesure === 3 ? 1 : 0)] ?? null
       return this.salairesCom?.[code]?.[annee - 2023] ?? null
@@ -188,6 +241,10 @@ export class Donnees {
 
   valeurFrance(e: Etat, annee: number): Valeur {
     if (e.couche === 'foyers') return part(this.foyersFrance(annee), e.mesure)
+    if (e.couche === 'prix') {
+      const v = this.revenus?.france[this.annees.indexOf(annee)]
+      return v === undefined || e.mesure === 1 ? v : enEurosConstants(v, this.prix, 'F', annee)
+    }
     if (e.couche === 'vie') return this.vie?.france[annee]?.[e.mesure]
     if (e.couche === 'salaires') return this.salaires?.france[annee]
     return undefined
@@ -231,18 +288,22 @@ export interface EchelleEvolution {
 
 const PAS = [0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10]
 
-/** Classes d'évolution : quantiles si tout va dans le même sens, sinon bornes symétriques autour de zéro. */
-export function echelleEvolution(valeurs: number[]): EchelleEvolution {
+/**
+ * Classes d'évolution : quantiles si tout va dans le même sens, sinon bornes symétriques autour de zéro.
+ * `centree` impose zéro au milieu, quand le signe est l'information principale (revenus face aux prix) ;
+ * `queue` est la part des territoires laissée de chaque côté dans les classes extrêmes.
+ */
+export function echelleEvolution(valeurs: number[], centree = false, queue = 0.05): EchelleEvolution {
   const v = valeurs.toSorted((a, b) => a - b)
   const q = (p: number) => v[Math.min(v.length - 1, Math.floor(v.length * p))] ?? 0
   const arrondir = (x: number, pas: number) => Number((Math.round(x / pas) * pas).toFixed(2))
-  const sens = q(0.02) >= 0 ? 'hausse' : q(0.98) <= 0 ? 'baisse' : 'mixte'
+  const sens = centree ? 'mixte' : q(0.02) >= 0 ? 'hausse' : q(0.98) <= 0 ? 'baisse' : 'mixte'
   if (sens !== 'mixte') {
     const pas = PAS.findLast((p) => p <= (q(0.95) - q(0.1)) / 8) ?? PAS[0]!
     const bornes = [0.1, 0.3, 0.55, 0.8, 0.95].map((p) => arrondir(q(p), pas)).filter((b) => b !== 0)
     return { sens, bornes: [...new Set(bornes)] }
   }
-  const u = Math.max(Math.abs(q(0.05)), Math.abs(q(0.95))) / 5
+  const u = Math.max(Math.abs(q(queue)), Math.abs(q(1 - queue))) / 5
   const pas = PAS.find((p) => p >= u) ?? 10
   return { sens, bornes: [-5, -3, -1, 1, 3, 5].map((k) => Number((k * pas).toFixed(2))) }
 }
@@ -259,6 +320,8 @@ export const fmt = {
   pourcent: (v: number) => espacer(`${un.format(v)} %`),
   euros: (v: number) => espacer(`${entier.format(v)} €`),
   borne: (v: number) => espacer(libre.format(v)),
+  indice: (v: number) => espacer(un.format(v)),
+  hausse: (v: number) => espacer(`${signe.format(v)} %`),
   ecart: (v: number, points: boolean) => `${signe.format(v)} ${points ? 'pt' : '%'}`,
 }
 

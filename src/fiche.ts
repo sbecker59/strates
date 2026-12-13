@@ -1,5 +1,5 @@
-import { type Detail, type Donnees, enPoints, fmt, formater, part, TRANCHES, type Valeur, VIE, type Ville } from './donnees'
-import type { Etat } from './etat'
+import { type Detail, type Donnees, enPoints, fmt, formater, haussePrix, part, REVENU, TRANCHES, type Valeur, VIE, type Ville } from './donnees'
+import { ANNEES, type Etat } from './etat'
 import { barres, courbes, type Serie } from './graphes'
 
 type Enfant = Node | string | null | false
@@ -117,6 +117,67 @@ async function ficheSerie(d: Donnees, e: Etat, codes: string[], titre: string): 
   ]
 }
 
+/** Revenu moyen et prix : le verdict d'abord, puis les deux courbes en base 100. */
+async function fichePrix(d: Donnees, e: Etat, codes: string[]): Promise<HTMLElement[]> {
+  const noms = codes.map((c) => d.nom(c, e.niveau))
+  const toutes = ANNEES.prix(e.niveau)
+  const depart = e.depuis ?? toutes[0]!
+  const cles = codes.map((c) => d.cleIndice(c, e.niveau))
+  const nomIndice = (cle: string) => (cle === 'F' ? 'France' : d.meta.departements[cle]!)
+  const sortie: HTMLElement[] = []
+
+  codes.forEach((c, i) => {
+    const [a, b] = [d.revenu(c, e.niveau, depart), d.revenu(c, e.niveau, e.annee)]
+    if (b == null || a == null || e.annee === depart) {
+      sortie.push(b == null
+        ? h('p', { class: 'note' }, `${noms[i]} : revenu moyen ${b === null ? 'n.c. (secret statistique)' : 'non publié'} en ${e.annee}.`)
+        : h('p', { class: 'chiffre' }, h('strong', {}, fmt.euros(b)), ` revenu moyen par foyer${i ? `, ${noms[i]}` : ''}, ${e.annee}${a === null ? ` (n.c. en ${depart})` : ''}`))
+      return
+    }
+    const revenu = 100 * (b / a - 1)
+    const prix = haussePrix(d.prix, cles[i]!, depart, e.annee)
+    const reel = 100 * ((1 + revenu / 100) / (1 + prix / 100) - 1)
+    sortie.push(
+      h('p', { class: 'chiffre' }, h('strong', {}, fmt.hausse(reel)), ` revenu moyen${i ? `, ${noms[i]}` : ''}, de ${depart} à ${e.annee}, inflation retirée`),
+      h('p', { class: 'note' }, `Revenu moyen par foyer : ${fmt.euros(a)} en ${depart}, ${fmt.euros(b)} en ${e.annee}, soit ${fmt.hausse(revenu)}. Prix sur la même période : ${fmt.hausse(prix)}.`))
+  })
+
+  // base 100 l'année de départ
+  const annees = toutes.filter((a) => a >= depart)
+  const revenus: Serie[] = codes.flatMap((c, i) => {
+    const base = d.revenu(c, e.niveau, depart)
+    if (!base) return []
+    return [{
+      nom: `Revenu, ${noms[i]}`, role: i === 0 ? ('choix' as const) : ('compare' as const),
+      points: annees.map((annee) => {
+        const v = d.revenu(c, e.niveau, annee)
+        return { annee, valeur: v == null ? v : (100 * v) / base }
+      }),
+    }]
+  })
+  if (revenus.length && annees.length > 1) {
+    const series: Serie[] = [...revenus, {
+      nom: `Prix, ${nomIndice(cles[0]!)}`, role: 'prix',
+      points: annees.map((annee) => ({ annee, valeur: 100 + haussePrix(d.prix, cles[0]!, depart, annee) })),
+    }]
+    const titre = `Revenu moyen et prix, base 100 en ${depart}`
+    sortie.push(h('h3', {}, titre), legende(series), courbes(series, fmt.indice, null, titre, fmt.entier),
+      h('details', {}, h('summary', {}, 'Indices par année'),
+        tableau(['Année', ...series.map((s) => s.nom)], annees.map((a, i) => [String(a), ...series.map((s) => {
+          const v = s.points[i]!.valeur
+          return v === null ? 'n.c.' : v === undefined ? 'non publié' : fmt.indice(v)
+        })]), titre)))
+    if (cles[1] && cles[1] !== cles[0]) sortie.push(h('p', { class: 'note' }, `La courbe des prix est celle de ${nomIndice(cles[0]!)}. Les chiffres de ${noms[1]} utilisent l’indice de ${nomIndice(cles[1])}.`))
+  }
+  sortie.push(...(await ficheSerie(d, e, codes, REVENU[e.mesure]!)))
+  const mayotte = codes.some((c) => c === '976' || (e.niveau === 'regions' && d.meta.region_de['976'] === c) || d.communes.get(c)?.dep === '976')
+  if (mayotte) sortie.push(h('p', { class: 'note' }, 'Mayotte n’a pas d’indice de prix avant 2023 : l’indice de la France lui est appliqué, à lire avec prudence.'))
+  sortie.push(h('p', { class: 'note' }, e.niveau === 'communes'
+    ? 'Dans une petite commune, un seul foyer très aisé suffit à faire bouger la moyenne.'
+    : 'C’est une moyenne : les hauts revenus la tirent vers le haut. Elle ne dit pas comment le foyer du milieu a évolué.'))
+  return sortie
+}
+
 function ficheVille(d: Donnees, e: Etat, codes: string[]): HTMLElement[] {
   const villes = codes.map((c) => d.isf[c]).filter((v): v is Ville => !!v)
   const impot = e.annee < 2018 ? 'ISF' : 'IFI'
@@ -150,7 +211,8 @@ export async function afficherFiche(el: HTMLElement, d: Donnees, e: Etat, a: Act
   let corps: HTMLElement[]
   if (e.couche === 'foyers') {
     corps = [...(await ficheFoyers(d, e, codes)), ...(await ficheSerie(d, e, codes, `Part des foyers, tranche «\u00a0${TRANCHES[e.mesure]}\u00a0»`))]
-  } else if (e.couche === 'isf') corps = ficheVille(d, e, codes)
+  } else if (e.couche === 'prix') corps = await fichePrix(d, e, codes)
+  else if (e.couche === 'isf') corps = ficheVille(d, e, codes)
   else {
     const titre = e.couche === 'vie' ? VIE[e.mesure]! : 'Salaire net mensuel moyen'
     const v = d.valeur(e, codes[0]!, e.annee)

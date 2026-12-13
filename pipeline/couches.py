@@ -142,6 +142,50 @@ def salaires() -> tuple[dict, dict]:
     return haut, {"annees": [2023, 2024], "valeurs": dict(sorted(communes.items()))}
 
 
+# postes suivis à côté de l'indice d'ensemble : (variable, code)
+POSTES = {
+    "Énergie": ("PRODUCT_GROUP", "4007"),
+    "Alimentation": ("PRODUCT_GROUP", "4000"),
+    "Services": ("PRODUCT_GROUP", "4009"),
+    "Loyers": ("COICOP_2018", "04.1"),
+    "Produits manufacturés": ("PRODUCT_GROUP", "4003"),
+}
+# Mayotte n'a d'indice annuel que depuis 2023 : le site lui applique celui de la France
+INDICES_OUTRE_MER = ("971", "972", "973", "974")
+
+
+def prix() -> dict:
+    """Indices annuels des prix à la consommation (moyenne des douze mois), base 100 en 2025.
+
+    L'Insee ne publie pas d'indice par région ou département de métropole.
+    """
+    path = next((INSEE / "prix" / "x").glob("*_data.csv"))
+    annees = list(range(2012, 2025))
+
+    def serie(geo: str, variable: str, code: str) -> list[float | None]:
+        mois = duckdb.sql(
+            f"""SELECT left(TIME_PERIOD, 4)::INT, TRY_CAST(OBS_VALUE AS DOUBLE) FROM {_melodi(path)}
+                WHERE IDX_TYPE = 'CPI' AND IND_TYPE = 'IX' AND TPH_CPI = '_T' AND SEASONAL_ADJUST = 'N'
+                  AND FREQ = 'M' AND GEO = '{geo}' AND {variable} = '{code}' ORDER BY TIME_PERIOD"""
+        ).fetchall()
+        valeurs = [v for _, v in mois]
+        # outre-mer, 2020 et 2021 : certains mois n'ont pas été relevés, on interpole entre les mois voisins
+        connus = [k for k, v in enumerate(valeurs) if v is not None]
+        for avant, apres in zip(connus, connus[1:]):
+            for k in range(avant + 1, apres):
+                valeurs[k] = valeurs[avant] + (valeurs[apres] - valeurs[avant]) * (k - avant) / (apres - avant)
+        sortie = []
+        for a in annees:
+            v = [x for (an, _), x in zip(mois, valeurs) if an == a]
+            sortie.append(round(sum(v) / 12, 3) if len(v) == 12 and None not in v else None)
+        return sortie
+
+    ensemble = {g: serie(g, "COICOP_2018", "00") for g in ("F", *INDICES_OUTRE_MER)}
+    assert None not in ensemble["F"]
+    assert all(None not in v[annees.index(2015) :] for v in ensemble.values())
+    return {"annees": annees, "ensemble": ensemble, "postes": {k: serie("F", *v) for k, v in POSTES.items()}}
+
+
 def isf_ifi() -> dict:
     """Villes publiées : {code: {année: [redevables, patrimoine moyen €, impôt moyen €]}}."""
     noms, passage = cog(), table_de_passage()

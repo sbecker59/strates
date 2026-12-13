@@ -32,7 +32,7 @@ a { color: inherit; text-underline-offset: 3px; }
 
 header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; padding: 14px 24px; background: var(--marine); color: #fff; }
 h1 { font-size: 1.9rem; line-height: 1; font-weight: 800; font-stretch: 118%; letter-spacing: -0.02em; }
-header nav { margin-left: auto; display: flex; gap: 20px; }
+header nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px 20px; }
 header :focus-visible { outline-color: #fff; }
 
 main { display: grid; grid-template-columns: 324px minmax(0, 1fr) 390px; grid-template-areas: 'commandes commandes commandes' 'carotte carte fiche'; }
@@ -133,6 +133,7 @@ select:disabled { opacity: 0.5; }
 .cle-choix { --k: var(--choix); }
 .cle-compare { --k: var(--compare); }
 .cle-france { --k: var(--encre-2); }
+.legende-graphe .cle-prix::before { width: 18px; height: 0; border-radius: 0; background: none; border-top: 2px dashed var(--encre); vertical-align: 4px; }
 .legende-graphe .cle-repere::before { width: 2px; height: 14px; border-radius: 0; background: var(--encre); vertical-align: -3px; }
 details { margin-top: 10px; }
 summary { cursor: pointer; font-size: 0.92rem; text-decoration: underline; text-underline-offset: 3px; padding: 6px 0; }

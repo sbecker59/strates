@@ -51,6 +51,35 @@ L'écart entre communes et départements vient des communes dont le total lui-m�
 | 2023 | 34 977 | 6 219 | 84 | 688 | 0.04 % | ✓ |
 | 2024 | 34 944 | 6 263 | 86 | 737 | 0.04 % | ✓ |
 
+## Revenus moyens
+
+Revenu fiscal de référence total, en millions d'euros. Les revenus moyens des départements et des régions servis par le site sont recalculés depuis les fichiers publiés. Dans un département sans commune en n.c., la somme des communes retrouve le revenu du département à 5 000 € près ; ailleurs, le manque vient des communes masquées, parfois parce qu'un seul foyer y concentre l'essentiel des revenus.
+
+| Revenus | National publié | Somme des départements | Écart (non-résidents) | Revenu moyen par foyer, € | Revenus communaux manquants, pire département | Départements avec un montant de tranche n.c. | |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2015 | 985 934 | 981 486 | 4 448 | 26 202 | 0.44 % | 0 | ✓ |
+| 2016 | 1 001 926 | 997 670 | 4 257 | 26 493 | 1.15 % | 0 | ✓ |
+| 2017 | 1 027 804 | 1 023 364 | 4 439 | 26 868 | 1.43 % | 0 | ✓ |
+| 2018 | 1 070 901 | 1 065 534 | 5 366 | 27 824 | 1.30 % | 0 | ✓ |
+| 2019 | 1 085 532 | 1 079 948 | 5 584 | 27 641 | 0.22 % | 0 | ✓ |
+| 2020 | 1 104 768 | 1 099 516 | 5 252 | 27 749 | 1.83 % | 0 | ✓ |
+| 2021 | 1 174 719 | 1 168 706 | 6 013 | 29 228 | 1.01 % | 0 | ✓ |
+| 2022 | 1 233 443 | 1 227 261 | 6 182 | 30 322 | 0.66 % | 0 | ✓ |
+| 2023 | 1 296 695 | 1 290 265 | 6 431 | 31 528 | 0.91 % | 0 | ✓ |
+| 2024 | 1 375 059 | 1 367 900 | 7 159 | 33 091 | 1.03 % | 0 | ✓ |
+
+## Indices de prix
+
+Moyenne des douze indices mensuels, comparée à la moyenne annuelle publiée par l'Insee quand elle existe.
+
+| Territoire | Années comparées | Écart maximal | |
+| --- | --- | --- | --- |
+| France | 13 | 0.005 | ✓ |
+| Guadeloupe | 8 | 0.005 | ✓ |
+| Martinique | 8 | 0.003 | ✓ |
+| Guyane | 8 | 0.004 | ✓ |
+| La Réunion | 8 | 0.004 | ✓ |
+
 ## Relecture cellule par cellule
 
 Valeurs lues directement dans les classeurs, sans passer par le parseur du pipeline.

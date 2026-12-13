@@ -15,6 +15,7 @@
       <h1>Strates</h1>
       <p>La France des revenus, couche par couche</p>
       <nav aria-label="Pages">
+        <a href="#cout-de-la-vie">Coût de la vie</a>
         <a href="#patrimoine">Patrimoine</a>
         <a href="./methode.html">Sources et méthode</a>
       </nav>
@@ -78,7 +79,7 @@
       <ul>
         <li><strong>Des foyers, pas des personnes.</strong> Un couple marié ou pacsé qui déclare ensemble compte pour un seul foyer fiscal.</li>
         <li><strong>Le revenu fiscal de référence n’est pas le salaire.</strong> Il ajoute les pensions, les revenus du patrimoine et d’autres revenus, après abattements.</li>
-        <li><strong>Les tranches sont en euros courants.</strong> L’inflation fait monter des foyers d’une tranche à l’autre, sans gain réel de pouvoir d’achat.</li>
+        <li><strong>Les tranches sont en euros courants.</strong> L’inflation fait monter des foyers d’une tranche à l’autre, sans gain réel de pouvoir d’achat. La couche « Revenus et prix » retire cet effet.</li>
       </ul>
     </section>
 
@@ -87,6 +88,18 @@
         <summary>Voir les valeurs de la carte en tableau</summary>
         <div class="defile" id="contenu-tableau"></div>
       </details>
+    </section>
+
+    <section class="patrimoine" id="cout-de-la-vie" aria-labelledby="titre-prix">
+      <div>
+        <h2 id="titre-prix">Tous les prix n’augmentent pas au même rythme</h2>
+        <p id="texte-prix"></p>
+        <p>L’indice des loyers suit l’ensemble des locataires, y compris ceux déjà en place, et pas seulement les nouveaux baux. L’achat d’un logement n’entre pas dans l’indice des prix.</p>
+      </div>
+      <figure>
+        <div id="graphe-prix"></div>
+        <figcaption>Base 100 en 2015, moyennes annuelles, France. Le revenu moyen est le revenu fiscal de référence par foyer, en euros courants. Sources : Insee, indice des prix à la consommation ; DGFiP, IRCOM.</figcaption>
+      </figure>
     </section>
 
     <section class="patrimoine" id="patrimoine" aria-labelledby="titre-patrimoine">
@@ -105,7 +118,7 @@
     </section>
 
     <footer>
-      <p>Données : DGFiP (IRCOM, ISF, IFI) et Insee (Filosofi, Base Tous salariés, enquête Patrimoine). Contours : IGN et OpenStreetMap, licence ODbL. <a href="./methode.html">Sources et méthode</a></p>
+      <p>Données : DGFiP (IRCOM, ISF, IFI) et Insee (Filosofi, Base Tous salariés, indice des prix, enquête Patrimoine). Contours : IGN et OpenStreetMap, licence ODbL. <a href="./methode.html">Sources et méthode</a></p>
     </footer>
   </body>
 </html>

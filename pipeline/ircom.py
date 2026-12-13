@@ -35,6 +35,8 @@ class Tableau:
     foyers: dict[str, int | None] = field(default_factory=dict)
     total: int | None = None
     total_publie: bool = False
+    montants: dict[str, float | None] = field(default_factory=dict)  # revenu fiscal de référence, en milliers d'euros
+    montant: float | None = None
     blocs: int = 1  # plusieurs directions des finances publiques dans un même département
 
 
@@ -87,18 +89,25 @@ def lire_synthese(path: Path) -> Tableau:
             valeur = entier(cells[at + 1])
             if valeur is None:
                 raise ValueError(f"Valeur absente : {path.name}, {tranche}")
+            montant = nombre(cells[at + 2])
             vus[tranche] = vus.get(tranche, 0) + 1
             if tranche == TOTAL:
                 t.total = (t.total or 0) + valeur
                 t.total_publie = True
+                if montant is None:
+                    raise ValueError(f"Montant total absent : {path.name}")
+                t.montant = (t.montant or 0) + montant
             else:
                 t.foyers[tranche] = (t.foyers.get(tranche) or 0) + valeur
+                deja = t.montants.get(tranche, 0.0)
+                t.montants[tranche] = None if montant is None or deja is None else deja + montant
             break
     if set(t.foyers) != set(TRANCHES):
         raise ValueError(f"Tranches inattendues dans {path} : {sorted(t.foyers)}")
     t.blocs = vus[TRANCHES[0]]
     if t.total is None:  # Pays de la Loire 2016 : ligne Total oubliée dans le fichier
         t.total = sum(v or 0 for v in t.foyers.values())
+        t.montant = None if None in t.montants.values() else sum(t.montants.values())
     return t
 
 
@@ -139,13 +148,13 @@ def code_insee(departement: str, commune: str) -> str | None:
     return d[:2] + c.zfill(3)
 
 
-def lire_communes(path: Path) -> Iterator[tuple[str, str, str, int | None]]:
-    """(code INSEE, libellé, tranche, foyers) pour toutes les communes de France."""
+def lire_communes(path: Path) -> Iterator[tuple[str, str, str, int | None, float | None]]:
+    """(code INSEE, libellé, tranche, foyers, revenu fiscal de référence en milliers d'euros) pour toutes les communes de France."""
     book = openpyxl.load_workbook(path, read_only=True, data_only=True)
     for sheet in book:
         for cells in sheet.iter_rows(values_only=True):
             for at in range(3, min(7, len(cells) - 2)):
                 if tranche := normalise_tranche(cells[at]):
                     if code := code_insee(str(cells[at - 3]), str(cells[at - 2])):
-                        yield code, str(cells[at - 1]).strip(), tranche, entier(cells[at + 1])
+                        yield code, str(cells[at - 1]).strip(), tranche, entier(cells[at + 1]), nombre(cells[at + 2])
                     break

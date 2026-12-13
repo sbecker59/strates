@@ -1,4 +1,4 @@
-"""Contrôles du plan : audit des fichiers (étape 1), totaux (étape 2), relecture à la main (étape 3).
+"""Contrôles des données : audit des fichiers, totaux, revenus moyens, prix, relecture de cellules.
 
 Relit les classeurs publiés et les compare aux fichiers servis par le site.
 Écrit docs/audit-ircom.md et docs/controles.md ; sort en erreur au moindre écart inexpliqué.
@@ -6,6 +6,7 @@ Relit les classeurs publiés et les compare aux fichiers servis par le site.
 
 from __future__ import annotations
 
+import csv
 import json
 import sys
 
@@ -13,7 +14,7 @@ import ircom
 import xlrd
 from communes import cog, table_de_passage
 from ircom import TOTAL, TRANCHES
-from sources import ANNEES, OUT, ROOT
+from sources import ANNEES, OUT, RAW, ROOT
 
 REGIONS = {
     "auvergne-rhone-alpes": "84", "bourgogne-franche-comte": "27", "bretagne": "53", "centre-val-de-loire": "24",
@@ -51,10 +52,22 @@ def cellule_brute(code: str, annee: int, rang: int) -> tuple[int, str]:
     return somme, f"{path.name} {'+'.join(cellules)}"
 
 
+def indices_annuels() -> dict[tuple[str, int], float]:
+    path = next((RAW / "insee" / "prix" / "x").glob("*_data.csv"))
+    with path.open(encoding="utf-8-sig") as f:
+        return {
+            (r["GEO"], int(r["TIME_PERIOD"])): float(r["OBS_VALUE"])
+            for r in csv.DictReader(f, delimiter=";")
+            if r["FREQ"] == "A" and r["IND_TYPE"] == "IX" and r["IDX_TYPE"] == "CPI" and r["TPH_CPI"] == "_T"
+            and r["COICOP_2018"] == "00" and r["SEASONAL_ADJUST"] == "N" and r["OBS_VALUE"]
+        }
+
+
 def main() -> None:
     servi = json.loads((OUT / "foyers.json").read_text())
     actuels, passage = cog(), table_de_passage()
-    audit, totaux, regions, communes = [], [], [], []
+    audit, totaux, regions, communes, revenus_doc = [], [], [], [], []
+    revenus = json.loads((OUT / "revenus.json").read_text())
 
     for i, annee in enumerate(ANNEES):
         f = ircom.fichiers(annee)
@@ -62,7 +75,7 @@ def main() -> None:
         deps = {c: ircom.lire_synthese(p) for c, p in f.departements.items()}
         regs = {c: ircom.lire_synthese(p) for c, p in f.regions.items()}
 
-        # Étape 2 : somme des tranches = total publié, dans chaque département
+        # Somme des tranches = total publié, dans chaque département
         faux = [c for c, t in deps.items() if sum(t.foyers.values()) != t.total or not t.total_publie]
         verifier(not faux, f"{annee} : total départemental différent de la somme des tranches ({faux})")
         # ce que sert le site = ce qui est publié
@@ -71,8 +84,11 @@ def main() -> None:
 
         # communes du classeur complet
         par_code: dict[str, dict[str, int | None]] = {}
-        for code, _nom, tranche, n in ircom.lire_communes(f.communes):
+        montants_com: dict[str, float | None] = {}
+        for code, _nom, tranche, n, montant in ircom.lire_communes(f.communes):
             par_code.setdefault(code, {})[tranche] = n
+            if tranche == TOTAL:
+                montants_com[code] = montant
         somme_com = sum(v.get(TOTAL) or 0 for v in par_code.values())
         monaco = (par_code.get("06900") or {}).get(TOTAL) or 0
         nc = sum(v.get(TOTAL) is None for v in par_code.values())
@@ -107,6 +123,41 @@ def main() -> None:
         else:
             regions.append(f"| {annee} | aucun fichier régional publié ; régions recalculées depuis les départements | – |")
 
+        # Revenus : montants des tranches = total, départements + non-résidents = national, moyennes servies exactes
+        faux = [c for c, t in deps.items() if None not in t.montants.values() and abs(sum(t.montants.values()) - t.montant) > 1]
+        verifier(not faux, f"{annee} : montants des tranches différents du total ({faux})")
+        tranches_nc_dep = [c for c, t in deps.items() if None in t.montants.values()]
+        faux = [c for c, t in deps.items() if revenus["departements"][c][i] != round(1000 * t.montant / t.total)]
+        faux += [
+            n for n, t in regs.items()
+            if n != "dom" and abs(revenus["regions"][REGIONS[n]][i] - 1000 * t.montant / t.total) > 0.51
+        ]
+        verifier(not faux, f"{annee} : revenus moyens servis différents des fichiers ({faux})")
+        m_dep = sum(t.montant for t in deps.values())
+        ecart_m = nat.montant - m_dep
+        if f.non_residents:
+            ok = abs(ecart_m - nr.montant) < 5
+        else:
+            ok = 0 < ecart_m / nat.montant < 0.02
+        # communes : somme des revenus connus, jamais plus que le département
+        m_par_dep: dict[str, float] = {}
+        for c, m in montants_com.items():
+            dep = c[:3] if c.startswith("97") else c[:2]
+            m_par_dep[dep] = m_par_dep.get(dep, 0) + (m or 0)
+        pire_m = max((deps[d].montant - m) / deps[d].montant for d, m in m_par_dep.items())
+        # un écart n'est admis que si une commune du département a un montant n.c.
+        avec_nc = {c[:3] if c.startswith("97") else c[:2] for c, m in montants_com.items() if m is None}
+        inexpliques = [
+            d for d, m in m_par_dep.items()
+            if m > deps[d].montant + 5 or (d not in avec_nc and deps[d].montant - m > 5)
+        ]
+        ok = ok and not inexpliques and pire_m < 0.05
+        ok = verifier(ok, f"{annee} : revenus nationaux ou communaux incohérents {ecart_m} {pire_m} {inexpliques}")
+        revenus_doc.append(
+            f"| {annee} | {fmt(round(nat.montant / 1000))} | {fmt(round(m_dep / 1000))} | {fmt(round(ecart_m / 1000))} "
+            f"| {fmt(revenus['france'][i])} | {100 * pire_m:.2f} % | {len(tranches_nc_dep)} | {ok} |"
+        )
+
         # communes : jamais plus que le département, et l'écart vient des totaux n.c.
         par_dep: dict[str, int] = {}
         for c, v in par_code.items():
@@ -140,7 +191,7 @@ def main() -> None:
         )
         print(annee, "contrôlé")
 
-    # Étape 3 : trois départements relus cellule par cellule
+    # Trois départements relus cellule par cellule
     main_ = []
     noms = json.loads((OUT / "meta.json").read_text())["departements"]
     for code in TEMOINS:
@@ -151,6 +202,14 @@ def main() -> None:
                 ok = verifier(brut == site, f"Relecture {code} {annee} tranche {rang} : {brut} ≠ {site}")
                 main_.append(f"| {noms[code]} | {annee} | {TRANCHES[rang]} | {ou} | {fmt(brut)} | {fmt(site)} | {ok} |")
 
+    # Prix : la moyenne des douze mois servie par le site = la moyenne annuelle publiée par l'Insee
+    prix, publies = json.loads((OUT / "prix.json").read_text()), indices_annuels()
+    prix_doc = []
+    for geo, serie in prix["ensemble"].items():
+        compares = [(a, v, publies[geo, a]) for a, v in zip(prix["annees"], serie) if v is not None and (geo, a) in publies]
+        ok = verifier(len(compares) >= 8 and all(abs(v - p) < 0.006 for _, v, p in compares), f"Prix {geo} : moyenne annuelle différente")
+        prix_doc.append(f"| {'France' if geo == 'F' else noms[geo]} | {len(compares)} | {max(abs(v - p) for _, v, p in compares):.3f} | {ok} |")
+
     docs = ROOT / "docs"
     docs.mkdir(exist_ok=True)
     (docs / "audit-ircom.md").write_text("\n".join([
@@ -158,7 +217,7 @@ def main() -> None:
         "",
         "Fichier généré par `pipeline/controler.py`.",
         "",
-        "**Années retenues : revenus 2015 à 2024.** Les revenus 2015 existent et suivent la même structure ; ils s'ajoutent à la période 2016-2024 prévue par le plan. "
+        "**Années retenues : revenus 2015 à 2024.** Les revenus 2015 existent et suivent la même structure. "
         "Les huit tranches sont identiques sur toute la période, pour la France, les régions, les départements et les communes. Le fichier national découpe en plus la dernière tranche, au-delà de 100 000 €.",
         "",
         "| Revenus | Départements | Fichiers régionaux | Tranches | Communes | dont détaillées par tranche | Tranches n.c. | Écarts de structure |",
@@ -184,6 +243,13 @@ def main() -> None:
         "Monaco (06900) est compté dans les Alpes-Maritimes par la DGFiP, environ 0,6 % du département ; Saint-Barthélemy et Saint-Martin le sont dans la Guadeloupe. Ces trois territoires entrent dans les totaux départementaux mais n'ont pas de contour sur la carte communale.", "",
         "| Revenus | Communes | Détaillées par tranche | Total n.c. | Foyers manquants | Écart maximal dans un département | |",
         "| --- | --- | --- | --- | --- | --- | --- |", *communes, "",
+        "## Revenus moyens", "",
+        "Revenu fiscal de référence total, en millions d'euros. Les revenus moyens des départements et des régions servis par le site sont recalculés depuis les fichiers publiés. Dans un département sans commune en n.c., la somme des communes retrouve le revenu du département à 5 000 € près ; ailleurs, le manque vient des communes masquées, parfois parce qu'un seul foyer y concentre l'essentiel des revenus.", "",
+        "| Revenus | National publié | Somme des départements | Écart (non-résidents) | Revenu moyen par foyer, € | Revenus communaux manquants, pire département | Départements avec un montant de tranche n.c. | |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |", *revenus_doc, "",
+        "## Indices de prix", "",
+        "Moyenne des douze indices mensuels, comparée à la moyenne annuelle publiée par l'Insee quand elle existe.", "",
+        "| Territoire | Années comparées | Écart maximal | |", "| --- | --- | --- | --- |", *prix_doc, "",
         "## Relecture cellule par cellule", "",
         "Valeurs lues directement dans les classeurs, sans passer par le parseur du pipeline.", "",
         "| Département | Revenus | Tranche | Cellules sources | Fichier | Site | |",

@@ -2,14 +2,14 @@ import '@fontsource-variable/archivo/standard.css'
 import './style.css'
 import { Carte, type Cercle, type Classe } from './carte'
 import { auChangementDeTheme, divergent, rampe } from './couleurs'
-import { echelleEvolution, classe, Donnees, enPoints, fmt, formater, part, TRANCHES, type Valeur, VIE } from './donnees'
+import { echelleEvolution, classe, Donnees, enPoints, fmt, formater, haussePrix, part, REVENU, TRANCHES, type Valeur, VIE } from './donnees'
 import { ANNEES, type Couche, departsPossibles, depuisHash, type Etat, type Niveau, normaliser, versHash } from './etat'
 import { afficherFiche, h } from './fiche'
-import { patrimoine } from './graphes'
+import { coutDeLaVie, patrimoine } from './graphes'
 import { dessinerStrates } from './strates'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
-const COUCHES: [Couche, string][] = [['foyers', 'Tranches de revenu'], ['vie', 'Niveau de vie'], ['salaires', 'Salaires'], ['isf', 'ISF et IFI']]
+const COUCHES: [Couche, string][] = [['foyers', 'Tranches de revenu'], ['prix', 'Revenus et prix'], ['vie', 'Niveau de vie'], ['salaires', 'Salaires'], ['isf', 'ISF et IFI']]
 const NIVEAUX: [Niveau, string][] = [['regions', 'Régions'], ['departements', 'Départements'], ['communes', 'Communes']]
 const UNITE: Record<Niveau, string> = { regions: 'régions', departements: 'départements', communes: 'communes' }
 
@@ -39,7 +39,7 @@ function segments<T extends string>(id: string, choix: [T, string][], surChoix: 
 const majCouches = segments('couches', COUCHES, (couche) => {
   const niveau = couche === 'isf' ? 'communes' : etat.couche === 'isf' ? 'departements' : etat.niveau
   const garde = couche !== 'isf' && etat.couche !== 'isf'
-  changer({ couche, niveau, mesure: couche === 'foyers' ? 7 : 0, depuis: null, ...(garde ? {} : { territoire: null, compare: null }) })
+  changer({ couche, niveau, mesure: couche === 'foyers' ? 7 : 0, depuis: couche === 'prix' ? 2015 : null, ...(garde ? {} : { territoire: null, compare: null }) })
 })
 const majNiveaux = segments('niveaux', NIVEAUX, (niveau) => {
   // d'un département on remonte à sa région ; sinon la sélection n'a plus de sens
@@ -171,6 +171,7 @@ function nomMesure(e: Etat): string {
     const bornes = ['jusqu’à 10 000 €', 'de 10 001 à 12 000 €', 'de 12 001 à 15 000 €', 'de 15 001 à 20 000 €', 'de 20 001 à 30 000 €', 'de 30 001 à 50 000 €', 'de 50 001 à 100 000 €', 'de plus de 100 000 €']
     return `Part des foyers au revenu ${bornes[e.mesure]!.replace(/ (?=\d{3}|€)/g, '\u00a0')}`
   }
+  if (e.couche === 'prix') return REVENU[e.mesure]!
   if (e.couche === 'vie') return VIE[e.mesure]!
   if (e.couche === 'salaires') return 'Salaire net mensuel moyen'
   return e.annee < 2018 ? 'Redevables de l’impôt de solidarité sur la fortune' : 'Redevables de l’impôt sur la fortune immobilière'
@@ -181,6 +182,7 @@ function majTextes(): void {
   $('titre-carte').textContent = etat.depuis === null ? `${titre}, ${etat.annee}` : `${titre} : évolution ${etat.depuis}-${etat.annee}`
   const sous: Record<Couche, string> = {
     foyers: 'Revenu fiscal de référence annuel du foyer, en euros courants. Source : DGFiP, IRCOM.',
+    prix: 'Revenu fiscal de référence, avant impôt. Sources : DGFiP, IRCOM ; Insee, indice des prix à la consommation.',
     vie: 'Revenu disponible annuel par unité de consommation, après impôts et prestations. Source : Insee, Filosofi.',
     salaires: 'Secteur privé, en équivalent temps plein, au lieu de résidence. Source : Insee, Base Tous salariés.',
     isf: 'Villes de plus de 20 000 habitants comptant plus de 50 redevables. Source : DGFiP.',
@@ -189,11 +191,17 @@ function majTextes(): void {
   document.title = `${titre}, ${etat.annee} · Strates`
 
   let note = ''
-  if (etat.couche === 'foyers' && etat.depuis !== null) note = 'En euros courants : une partie de ces évolutions vient de l’inflation, pas d’un enrichissement.'
+  // hausse des prix en France sur la période choisie, pour relativiser toute évolution en euros courants
+  const inflation = etat.depuis !== null && etat.couche !== 'isf' ? haussePrix(d.prix, 'F', etat.depuis, etat.annee) : 0
+  const periode = `de ${fmt.pourcent(inflation)} entre ${etat.depuis} et ${etat.annee}`
+  if (etat.couche === 'foyers' && etat.depuis !== null) note = `Tranches en euros courants. Les prix ont augmenté ${periode} : ${fmt.euros(50000)} de ${etat.depuis} équivalent à ${fmt.euros(Math.round(500 * (1 + inflation / 100)) * 100)} de ${etat.annee}.`
+  else if (etat.couche === 'prix' && etat.mesure === 0) note = etat.depuis !== null ? `En bleu, le revenu moyen a augmenté plus vite que les prix (${fmt.hausse(inflation)} en France) ; en rouge, moins vite. Les prix sont suivis pour la France et l’outre-mer, pas par département de métropole.` : 'Chaque année est convertie en euros de 2024 avec l’indice des prix de la France, ou celui du département d’outre-mer.'
+  else if (etat.couche === 'prix') note = etat.depuis !== null ? `Inflation comprise : les prix ont augmenté ${periode} en France.` : 'Inflation comprise : les années ne se comparent pas directement.'
   else if (etat.couche === 'foyers' && etat.niveau === 'communes') note = 'La DGFiP ne détaille les tranches que pour environ 6 000 communes, les plus peuplées.'
   else if (etat.couche === 'vie') note = etat.niveau === 'communes' ? '2021 et 2023 ne se comparent pas : l’Insee a changé de méthode.' : '2023 ne se compare pas aux années précédentes (changement de méthode). Pas de millésime 2022.'
   else if (etat.couche === 'salaires') note = 'Série limitée à 2023 et 2024 : la méthode a changé en 2023.'
   else if (etat.couche === 'isf') note = 'ISF jusqu’en 2017, IFI depuis 2018 : deux impôts différents, non comparables.'
+  if (etat.depuis !== null && (etat.couche === 'salaires' || (etat.couche === 'vie' && etat.mesure < 3))) note = `En euros courants. Les prix ont augmenté ${periode}. ${note}`
   $('note-temps').textContent = note
 }
 
@@ -203,7 +211,7 @@ function majTemps(): void {
   curseur.max = String(annees.length - 1)
   curseur.value = String(annees.indexOf(etat.annee))
   curseur.setAttribute('aria-valuetext', String(etat.annee))
-  $('libelle-annee').textContent = etat.couche === 'foyers' ? `Revenus ${etat.annee}` : String(etat.annee)
+  $('libelle-annee').textContent = etat.couche === 'foyers' || etat.couche === 'prix' ? `Revenus ${etat.annee}` : String(etat.annee)
   $('reperes-annees').replaceChildren(...annees.map((a) => h('span', a === etat.annee ? { class: 'actif' } : {}, String(a))))
   const possibles = departsPossibles(etat.couche, etat.niveau, etat.annee)
   const coche = $<HTMLInputElement>('evolution')
@@ -228,6 +236,12 @@ function majStrates(): void {
     $('titre-carotte').textContent = `${local ? d.nom(etat.territoire!, etat.niveau) : 'France'}, ${etat.annee}`
     aide.textContent = 'L’épaisseur de chaque couche est sa part des foyers. Choisissez-en une pour la voir sur la carte.'
     dessinerStrates(boite, TRANCHES.map((nom, i) => ({ nom, part: part(source, i) ?? null })), etat.mesure, (mesure) => changer({ mesure }))
+  } else if (etat.couche === 'prix') {
+    $('titre-carotte').textContent = 'Indicateur'
+    const [de, a] = [etat.depuis ?? 2015, etat.annee]
+    const revenu = 100 * (d.revenusFrance[a - 2015]! / d.revenusFrance[de - 2015]! - 1)
+    aide.textContent = de === a ? 'Le revenu moyen par foyer, comparé à la hausse des prix.' : `France, ${de}-${a} : revenu moyen ${fmt.hausse(revenu)}, prix ${fmt.hausse(haussePrix(d.prix, 'F', de, a))}.`
+    dessinerStrates(boite, ['En euros courants, inflation comprise', 'En euros de 2024, inflation retirée'].map((nom) => ({ nom, part: null })), 1 - etat.mesure, (k) => changer({ mesure: 1 - k }))
   } else if (etat.couche === 'vie') {
     $('titre-carotte').textContent = 'Indicateur'
     aide.textContent = etat.niveau === 'communes' ? 'Les déciles ne sont pas diffusés à la commune en 2023.' : 'Le niveau de vie tient compte de la taille du ménage.'
@@ -271,7 +285,7 @@ function majCarte(): void {
   const evolution = etat.depuis !== null
   const valeurs = new Map<string, Valeur>(codes.map((c) => [c, evolution ? d.evolution(etat, c) : d.valeur(etat, c, etat.annee)]))
   const connues = [...valeurs.values()].filter((v): v is number => typeof v === 'number')
-  const ev = evolution ? echelleEvolution(connues) : null
+  const ev = evolution ? echelleEvolution(connues, etat.couche === 'prix' && etat.mesure === 0, etat.couche === 'prix' && etat.niveau === 'communes' ? 0.15 : 0.05) : null
   const bornes = ev ? ev.bornes : d.meta.paliers[etat.couche][etat.niveau][etat.mesure]!
   const couleurs = ev?.sens === 'mixte' ? divergent()
     : ev?.sens === 'baisse' ? rampe(bornes.length + 1, 'rouges').toReversed() // la plus forte baisse en foncé
@@ -403,11 +417,31 @@ async function encartPatrimoine(): Promise<void> {
   dessiner('brut')
 }
 
+/* ---------- coût de la vie ---------- */
+
+async function encartPrix(): Promise<void> {
+  await d.chargerRevenus()
+  const annees = ANNEES.prix('departements')
+  const { prix, revenusFrance } = d
+  const i0 = prix.annees.indexOf(annees[0]!)
+  const base100 = (s: number[]) => s.map((v) => (100 * v) / s[0]!)
+  const ensemble = base100(prix.ensemble.F!.slice(i0) as number[])
+  const revenu = base100(revenusFrance)
+  const postes = Object.entries(prix.postes).map(([nom, s]) => ({ nom, role: 'poste' as const, valeurs: base100(s.slice(i0)) }))
+  const hausse = (s: number[]) => fmt.pourcent(s.at(-1)! - 100)
+  const de = (nom: string) => hausse(postes.find((p) => p.nom === nom)!.valeurs)
+  $('texte-prix').textContent =
+    `De ${annees[0]} à ${annees.at(-1)}, les prix ont augmenté de ${hausse(ensemble)} en moyenne et le revenu moyen par foyer de ${hausse(revenu)}. ` +
+    `Mais l’énergie a pris ${de('Énergie')} et l’alimentation ${de('Alimentation')} : un foyer dont le budget va surtout à ces dépenses a subi une hausse plus forte que la moyenne.`
+  $('graphe-prix').replaceChildren(coutDeLaVie(annees, [...postes, { nom: 'Ensemble des prix', role: 'ensemble', valeurs: ensemble }, { nom: 'Revenu moyen', role: 'revenu', valeurs: revenu }]))
+}
+
 /* ---------- démarrage ---------- */
 
 async function demarrer(): Promise<void> {
   await d.initialiser()
   await rendre()
+  encartPrix().catch(console.error)
   encartPatrimoine().catch(console.error)
   try {
     carte = await Carte.creer($('carte'), d.meta, bulle, selectionner)

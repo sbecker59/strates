@@ -3,11 +3,11 @@ import { fmt, type Valeur } from './donnees'
 
 export interface Serie {
   nom: string
-  role: 'choix' | 'compare' | 'france'
+  role: 'choix' | 'compare' | 'france' | 'prix'
   points: { annee: number; valeur: Valeur }[]
 }
 
-const COULEUR = { choix: 'var(--choix)', compare: 'var(--compare)', france: 'var(--encre-2)' }
+const COULEUR = { choix: 'var(--choix)', compare: 'var(--compare)', france: 'var(--encre-2)', prix: 'var(--encre)' }
 const base = { style: { background: 'none', fontFamily: 'inherit', fontSize: '12px', overflow: 'visible' } } as const
 
 /** Redessine à la largeur réelle du conteneur. */
@@ -87,7 +87,7 @@ export function barres(
 }
 
 /** Évolution d'un indicateur ; la ligne se coupe à la rupture de série. */
-export function courbes(series: Serie[], format: (v: number) => string, rupture: number | null, resume: string): HTMLElement {
+export function courbes(series: Serie[], format: (v: number) => string, rupture: number | null, resume: string, formatAxe = format): HTMLElement {
   const points = series.flatMap((s) =>
     s.points
       .filter((p) => p.valeur != null)
@@ -121,12 +121,45 @@ export function courbes(series: Serie[], format: (v: number) => string, rupture:
         tickFormat: (d: number) => String(d),
         domain: [annees[0]!, annees.at(-1)!],
       },
-      y: { label: null, nice: true, ticks: 4, tickSize: 0, tickFormat: format, grid: true },
+      y: { label: null, nice: true, ticks: 4, tickSize: 0, tickFormat: formatAxe, grid: true },
       marks: [
         ...(rupture !== null ? [Plot.ruleX([rupture - 0.5], { stroke: 'var(--encre-2)', strokeWidth: 1 })] : []),
-        Plot.line(points, { x: 'annee', y: 'v', z: 'groupe', stroke: (d) => COULEUR[d.role as Serie['role']], strokeWidth: 2 }),
+        Plot.line(points.filter((p) => p.role !== 'prix'), { x: 'annee', y: 'v', z: 'groupe', stroke: (d) => COULEUR[d.role as Serie['role']], strokeWidth: 2 }),
+        Plot.line(points.filter((p) => p.role === 'prix'), { x: 'annee', y: 'v', stroke: COULEUR.prix, strokeWidth: 2, strokeDasharray: '5 4' }),
         Plot.dot(marques, { x: 'annee', y: 'v', r: 4.5, fill: (d) => COULEUR[d.role as Serie['role']], stroke: 'var(--surface)', strokeWidth: 2 }),
         Plot.tip(points, Plot.pointer({ x: 'annee', y: 'v', title: (d) => `${d.nom}, ${d.annee}\n${format(d.v)}`, fill: 'var(--surface)' })),
+      ],
+    }),
+  )
+}
+
+/** Prix par poste et revenu moyen, base 100 la première année : deux lignes fortes, le reste en retrait. */
+export function coutDeLaVie(annees: number[], lignes: { nom: string; role: 'revenu' | 'ensemble' | 'poste'; valeurs: number[] }[]): HTMLElement {
+  const points = lignes.flatMap((l) => l.valeurs.map((v, i) => ({ nom: l.nom, role: l.role, annee: annees[i]!, v })))
+  const couleur = { revenu: 'var(--choix)', ensemble: 'var(--encre)', poste: 'var(--encre-2)' }
+  const fort = (d: { role: string }) => d.role !== 'poste'
+  return adaptatif((width) =>
+    Plot.plot({
+      ...base,
+      width,
+      height: 400,
+      marginLeft: 34,
+      marginRight: 188,
+      marginTop: 12,
+      ariaLabel: `Prix par poste et revenu moyen par foyer, base 100 en ${annees[0]}, jusqu’en ${annees.at(-1)}`,
+      x: { label: null, ticks: width < 620 ? [annees[0]!, annees.at(-1)!] : annees, tickSize: 0, tickFormat: (d: number) => String(d) },
+      y: { label: null, ticks: 5, tickSize: 0, grid: true },
+      marks: [
+        Plot.line(points.filter((d) => !fort(d)), { x: 'annee', y: 'v', z: 'nom', stroke: couleur.poste, strokeWidth: 1.5 }),
+        Plot.line(points.filter(fort), { x: 'annee', y: 'v', z: 'nom', stroke: (d) => couleur[d.role as keyof typeof couleur], strokeWidth: 3 }),
+        Plot.dot(points.filter((p) => p.annee === annees.at(-1)), { x: 'annee', y: 'v', r: 4, fill: (d) => couleur[d.role as keyof typeof couleur], stroke: 'var(--surface)', strokeWidth: 2 }),
+        ...[true, false].map((gras) =>
+          Plot.text(points.filter((p) => p.annee === annees.at(-1) && fort(p) === gras), {
+            x: 'annee', y: 'v', dx: 12, textAnchor: 'start', fill: 'var(--encre)', fontWeight: gras ? 700 : 400,
+            text: (d) => `${d.nom} : ${fmt.hausse(d.v - 100)}`,
+          }),
+        ),
+        Plot.tip(points, Plot.pointer({ x: 'annee', y: 'v', title: (d) => `${d.nom}, ${d.annee}\n${fmt.hausse(d.v - 100)} depuis ${annees[0]}`, fill: 'var(--surface)' })),
       ],
     }),
   )

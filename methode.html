@@ -18,7 +18,18 @@
       <h2>Ce que compte la carte</h2>
       <p>La carte principale montre la part des <strong>foyers fiscaux</strong> dans chaque tranche de <strong>revenu fiscal de référence</strong>. Un foyer fiscal correspond à une déclaration de revenus : un couple marié ou pacsé qui déclare ensemble compte pour un, deux concubins comptent pour deux.</p>
       <p>Le revenu fiscal de référence n’est pas un salaire. Il additionne salaires, pensions, revenus du patrimoine et autres revenus, après abattements.</p>
-      <p>Les tranches sont en <strong>euros courants</strong>. Entre 2015 et 2024, la part des foyers au-dessus de 50 000 € augmente en partie parce que les prix et les salaires montent. L’évolution affichée n’est pas corrigée de l’inflation : les données sont publiées par tranche, ce qui ne permet pas de les recalculer.</p>
+      <p>Les tranches sont en <strong>euros courants</strong>. Entre 2015 et 2024, la part des foyers au-dessus de 50 000 € augmente en partie parce que les prix et les salaires montent. Cette couche n’est pas corrigée de l’inflation : les données sont publiées par tranche, ce qui ne permet pas de les recalculer. La couche « Revenus et prix » répond à cette question autrement.</p>
+
+      <h2>Comparer les revenus et les prix</h2>
+      <p>La DGFiP publie aussi le montant total des revenus de chaque territoire. Divisé par le nombre de foyers, il donne un <strong>revenu moyen par foyer</strong>, que le site convertit en euros de 2024 avec l’indice des prix à la consommation de l’Insee. Une évolution de +5 % signifie que le revenu moyen a augmenté de 5 % de plus que les prix.</p>
+      <ul>
+        <li><strong>L’inflation n’est pas mesurée par département de métropole.</strong> L’Insee publie un indice pour la France et un pour chaque département d’outre-mer. En métropole, les écarts entre territoires viennent donc des revenus, jamais de prix locaux. Un loyer qui flambe dans une ville n’apparaît pas.</li>
+        <li><strong>C’est une moyenne, pas une médiane.</strong> Les hauts revenus la tirent vers le haut. Dans une petite commune, un seul foyer très aisé suffit à la déplacer.</li>
+        <li><strong>Les foyers changent.</strong> Départs, arrivées, retraites, séparations et règles fiscales modifient la moyenne sans que le revenu de chacun évolue.</li>
+        <li><strong>Mayotte</strong> n’a pas d’indice de prix annuel avant 2023. L’indice de la France lui est appliqué, et sa forte hausse est à lire avec prudence.</li>
+        <li><strong>Outre-mer, 2020 et 2021</strong> : certains mois n’ont pas été publiés. Ils sont interpolés entre les mois voisins.</li>
+      </ul>
+      <p>Les deux courbes montrent si les revenus suivent les prix. Elles ne prouvent pas que l’un est la cause de l’autre.</p>
 
       <h2>Sources</h2>
       <div class="defile">
@@ -26,6 +37,7 @@
           <thead><tr><th scope="col">Couche</th><th scope="col">Source</th><th scope="col">Années</th><th scope="col">Découpage</th></tr></thead>
           <tbody>
             <tr><th scope="row">Tranches de revenu</th><td><a href="https://www.data.gouv.fr/datasets/536998cba3a729239d20505e">IRCOM, DGFiP</a></td><td>Revenus 2015 à 2024</td><td>Régions, départements, communes</td></tr>
+            <tr><th scope="row">Revenus et prix</th><td>IRCOM, DGFiP ; <a href="https://catalogue-donnees.insee.fr/fr/catalogue/recherche/DS_IPC_PRINC">indice des prix à la consommation, Insee</a></td><td>2015 à 2024</td><td>Revenus : régions, départements, communes. Prix : France et outre-mer</td></tr>
             <tr><th scope="row">Niveau de vie</th><td><a href="https://www.insee.fr/fr/metadonnees/source/serie/s1172">Filosofi, Insee</a></td><td>2012 à 2021, puis 2023</td><td>Régions, départements ; communes en 2021 et 2023</td></tr>
             <tr><th scope="row">Salaires</th><td><a href="https://www.insee.fr/fr/statistiques/2021266">Base Tous salariés, Insee</a></td><td>2023 et 2024</td><td>Régions, départements, communes</td></tr>
             <tr><th scope="row">ISF et IFI</th><td><a href="https://www.data.gouv.fr/datasets/5369965ea3a729239d204992">DGFiP</a></td><td>ISF 2015 à 2017, IFI 2018 à 2025</td><td>Villes de plus de 20 000 habitants et de plus de 50 redevables</td></tr>

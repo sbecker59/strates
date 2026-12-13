@@ -26,7 +26,8 @@ def ecrire(nom: str, contenu: object) -> None:
 def charger(db: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
     """Charge les synthèses départementales et les communes ; renvoie les anciennes communes absorbées."""
     db.execute("CREATE TABLE dep (annee INT, code TEXT, tranche INT, foyers BIGINT)")
-    db.execute("CREATE TABLE com (annee INT, origine TEXT, code TEXT, tranche INT, foyers BIGINT)")
+    db.execute("CREATE TABLE com (annee INT, origine TEXT, code TEXT, tranche INT, foyers BIGINT, montant DOUBLE)")
+    db.execute("CREATE TABLE rfr (annee INT, code TEXT, foyers BIGINT, montant DOUBLE)")
     actuels, passage = cog(), table_de_passage()
     absorbees: dict[str, dict[str, str]] = {}
     for annee in ANNEES:
@@ -34,10 +35,11 @@ def charger(db: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
         lignes = []
         for code, path in f.departements.items():
             t = ircom.lire_synthese(path)
+            db.execute("INSERT INTO rfr VALUES (?, ?, ?, ?)", [annee, code, t.total, t.montant])
             lignes += [(annee, code, i, t.foyers[x]) for i, x in enumerate(TRANCHES)]
         db.executemany("INSERT INTO dep VALUES (?, ?, ?, ?)", lignes)
         lignes = []
-        for origine, nom, tranche, foyers in ircom.lire_communes(f.communes):
+        for origine, nom, tranche, foyers, montant in ircom.lire_communes(f.communes):
             if origine in HORS_CARTE:
                 continue
             code = origine if origine in actuels else passage.get(origine)
@@ -46,11 +48,11 @@ def charger(db: duckdb.DuckDBPyConnection) -> dict[str, list[str]]:
             if code != origine:
                 absorbees.setdefault(code, {})[origine] = nom
             rang = len(TRANCHES) if tranche == TOTAL else TRANCHES.index(tranche)
-            lignes.append((annee, origine, code, rang, foyers))
+            lignes.append((annee, origine, code, rang, foyers, montant))
         # insertion groupée : 80 000 lignes par an
         colonnes = list(zip(*lignes))
         db.execute(
-            "INSERT INTO com SELECT unnest($1), unnest($2), unnest($3), unnest($4), unnest($5)",
+            "INSERT INTO com SELECT unnest($1), unnest($2), unnest($3), unnest($4), unnest($5), unnest($6)",
             [list(c) for c in colonnes],
         )
         print(annee, f"{len(lignes):>7} lignes communales")
@@ -106,6 +108,31 @@ def communes_par_annee(db: duckdb.DuckDBPyConnection) -> dict[str, dict[int, obj
     return sortie
 
 
+def revenus_moyens(db: duckdb.DuckDBPyConnection) -> tuple[dict, dict[str, list[int | None]]]:
+    """Revenu fiscal de référence moyen par foyer et par an, en euros courants.
+
+    Commune fusionnée : total des revenus / total des foyers, None dès qu'un terme est n.c.
+    """
+    def lire(code: str) -> dict[str, list[int]]:
+        return dict(db.execute(
+            f"""SELECT c, list(m ORDER BY annee) FROM (
+                  SELECT {code} AS c, annee, round(1000 * sum(montant) / sum(foyers))::INT AS m
+                  FROM rfr JOIN region_de USING (code) GROUP BY ALL) GROUP BY c ORDER BY c"""
+        ).fetchall())
+
+    hauts = {"departements": lire("code"), "regions": lire("region"), "france": lire("'F'")["F"]}
+    for niveau in ("departements", "regions"):
+        assert all(len(v) == len(ANNEES) for v in hauts[niveau].values()), niveau
+    communes: dict[str, list[int | None]] = {}
+    for code, annee, moyenne in db.execute(
+        """SELECT code, annee, CASE WHEN count(foyers) = count(*) AND count(montant) = count(*) AND sum(foyers) > 0
+                  THEN round(1000 * sum(montant) / sum(foyers))::INT END
+           FROM com WHERE tranche = 8 GROUP BY ALL ORDER BY code, annee"""
+    ).fetchall():
+        communes.setdefault(code, [None] * len(ANNEES))[ANNEES.index(annee)] = moyenne
+    return hauts, communes
+
+
 # quantiles des bornes : classes extrêmes plus étroites, pour distinguer les territoires hors norme
 QUANTILES = (0.1, 0.3, 0.55, 0.8, 0.95)
 
@@ -157,6 +184,12 @@ def main() -> None:
         ],
     )
 
+    revenus, revenus_com = revenus_moyens(db)
+    prix = couches.prix()
+    ecrire("revenus.json", {"annees": ANNEES, **revenus})
+    ecrire("communes/revenus.json", {"annees": ANNEES, "valeurs": revenus_com})
+    ecrire("prix.json", prix)
+
     filosofi, filosofi_com = couches.filosofi(), couches.filosofi_communes()
     sal, sal_com = couches.salaires()
     isf = couches.isf_ifi()
@@ -178,6 +211,19 @@ def main() -> None:
     def nv(niveau: str, i: int, pas: float) -> list[float]:
         return paliers([a[i] for v in filosofi[niveau].values() for a in v.values()], pas)
 
+    def moyen(series: dict[str, list[int | None]], dep_de, pas: int) -> list[list[float]]:
+        """Bornes en euros constants, puis en euros courants."""
+        reel, courant = [], []
+        for code, v in series.items():
+            indice = prix["ensemble"].get(dep_de(code), prix["ensemble"]["F"])
+            for annee, x in zip(ANNEES, v):
+                if x is not None:
+                    courant.append(x)
+                    reel.append(x * indice[prix["annees"].index(ANNEES[-1])] / indice[prix["annees"].index(annee)])
+        return [paliers(reel, pas), paliers(courant, pas)]
+
+    dep_unique = {r: d for d, r in noms["region_de"].items()}  # une région d'outre-mer = un département
+
     ecrire(
         "meta.json",
         {
@@ -192,6 +238,11 @@ def main() -> None:
                     "departements": foyers_paliers("departements"),
                     "regions": foyers_paliers("regions"),
                     "communes": paliers_tranches(detail, [a[8] for a in detail]),
+                },
+                "prix": {
+                    "departements": moyen(revenus["departements"], lambda c: c, 500),
+                    "regions": moyen(revenus["regions"], lambda c: dep_unique[c], 500),
+                    "communes": moyen(revenus_com, lambda c: infos[c]["dep"], 1000),
                 },
                 "vie": {
                     **{n: [nv(n, i, p) for i, p in ((0, 500), (1, 200), (2, 1000), (3, 0.5))] for n in ("departements", "regions")},

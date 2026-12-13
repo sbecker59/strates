@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avecTotal, classe, echelleEvolution, fmt, part } from '../src/donnees'
+import { avecTotal, classe, echelleEvolution, enEurosConstants, fmt, haussePrix, part, type Prix } from '../src/donnees'
 import { comparables, DEFAUT, departsPossibles, depuisHash, normaliser, versHash } from '../src/etat'
 
 describe('part des foyers', () => {
@@ -33,6 +33,27 @@ describe('classes', () => {
     expect(echelleEvolution(v.map((x) => -x)).sens).toBe('baisse')
     const { bornes } = echelleEvolution(v)
     expect(bornes).toEqual(bornes.toSorted((a, b) => a - b))
+  })
+})
+
+describe('revenus et prix', () => {
+  const prix: Prix = { annees: [2015, 2020, 2024], ensemble: { F: [80, 90, 100], '974': [null, 95, 100] }, postes: {} }
+  it('mesure la hausse des prix entre deux années', () => {
+    expect(haussePrix(prix, 'F', 2015, 2024)).toBeCloseTo(25)
+    expect(haussePrix(prix, 'F', 2024, 2024)).toBe(0)
+  })
+  it('convertit en euros de 2024', () => {
+    expect(enEurosConstants(20000, prix, 'F', 2015)).toBeCloseTo(25000)
+    expect(enEurosConstants(20000, prix, 'F', 2024)).toBe(20000)
+  })
+  it('garde zéro au centre même si presque tous les territoires progressent', () => {
+    const e = echelleEvolution(Array.from({ length: 100 }, (_, i) => i / 10), true)
+    expect(e.sens).toBe('mixte')
+    expect(e.bornes).toEqual(e.bornes.map((b) => -b).toReversed())
+  })
+  it('accepte un lien vers la couche', () => {
+    expect(depuisHash('#c=prix&n=communes&m=0&a=2024&d=2015')).toMatchObject({ couche: 'prix', depuis: 2015, mesure: 0 })
+    expect(depuisHash('#c=prix&m=5&a=2015&d=2015')).toMatchObject({ mesure: 0, depuis: null })
   })
 })
 
